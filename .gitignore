@@ -15,6 +15,8 @@ dist/
 
 # Credenciais locais (nunca enviar para o Git)
 firmware/include/secrets.h
+backend/discord_rpc.json
+backend/discord_rpc_token.json
 
 # Logs e temporários
 *.log

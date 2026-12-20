@@ -356,6 +356,11 @@ static void sendTogglePcBluetooth()
     broadcastOutgoingEvent("{\"cmd\":\"toggle_pc_bluetooth\"}");
 }
 
+static void sendToggleDiscordMuteEvent()
+{
+    broadcastOutgoingEvent("{\"event\":\"toggle_discord_mute\"}");
+}
+
 static void onPierreAction(const char *action)
 {
     if (!action) return;
@@ -570,6 +575,29 @@ static void handleIncomingMessage(String line, bool fromWifi, uint8_t wsClientNu
         ui_sync_pc_bluetooth(strcasecmp(state, "on") == 0);
         validMessage = true;
     }
+    else if (strcmp(syncType, "discord_voice") == 0)
+    {
+        bool inVoice = false;
+        bool muted = false;
+        if (doc["in_voice"].is<bool>())
+        {
+            inVoice = doc["in_voice"].as<bool>();
+        }
+        else
+        {
+            inVoice = (doc["in_voice"] | 0) != 0;
+        }
+        if (doc["muted"].is<bool>())
+        {
+            muted = doc["muted"].as<bool>();
+        }
+        else
+        {
+            muted = (doc["muted"] | 0) != 0;
+        }
+        ui_sync_discord_voice(inVoice, muted);
+        validMessage = true;
+    }
     else if (strcmp(syncType, "weather") == 0)
     {
         const int tempC = doc["temp"] | 0;
@@ -753,6 +781,7 @@ static void onWebSocketEvent(uint8_t num, WStype_t type, uint8_t *payload, size_
             g_ws_host_ip_str = "";
             g_ws_disconnected_since_ms = millis();
             g_ws_disconnect_ss_triggered = false;
+            ui_sync_discord_voice(false, false);
             ui_set_system_metrics(
                 ESP.getFreeHeap() / 1024U,
                 ESP.getFreePsram() / 1024U,
@@ -851,6 +880,7 @@ static void onWifiStateChanged(bool connected, const char *ssid, const char *ip_
     else
     {
         g_ws_client_connected = false;
+        ui_sync_discord_voice(false, false);
         refreshConnectionBadge();
     }
 }
@@ -1122,7 +1152,8 @@ void setup()
         wifi_mgr_start_manual_scan,
         wifi_mgr_connect_new,
         onPierreAction,
-        onPierreSetting);
+        onPierreSetting,
+        sendToggleDiscordMuteEvent);
     ui_set_system_metrics(
         ESP.getFreeHeap() / 1024U,
         ESP.getFreePsram() / 1024U,

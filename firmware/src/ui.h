@@ -121,6 +121,7 @@ using UiWifiScanCallback     = void (*)(void);
 using UiWifiConnectCallback  = void (*)(const char *ssid, const char *password);
 using UiPierreActionCallback  = void (*)(const char *action); // "start", "pause", "dock", "seek", "refresh"
 using UiPierreSettingCallback = void (*)(const char *code, const char *value); // "suction"|"cistern"
+using UiDiscordMuteCallback   = void (*)(void);
 
 // Inicializa arquitetura multi-screen LVGL (Home, Mixer, Mídia, Hardware, Atalhos, Jogos, Game HUD, Config, SmartHome)
 void ui_init(
@@ -134,7 +135,8 @@ void ui_init(
     UiWifiScanCallback on_wifi_scan = nullptr,
     UiWifiConnectCallback on_wifi_connect = nullptr,
     UiPierreActionCallback on_pierre_action = nullptr,
-    UiPierreSettingCallback on_pierre_setting = nullptr);
+    UiPierreSettingCallback on_pierre_setting = nullptr,
+    UiDiscordMuteCallback on_discord_mute = nullptr);
 
 // Navegação entre telas
 void ui_show_screen(UiScreenId screen_id, bool animate = true);
@@ -155,6 +157,7 @@ void ui_sync_stats(
     int disk_pct = -1);
 void ui_sync_cs2_c4(const char *state, int time_left);
 void ui_sync_pc_bluetooth(bool enabled);
+void ui_sync_discord_voice(bool in_voice, bool muted);
 void ui_sync_games_config(const UiGameItem *games, int count);
 void ui_sync_macros_config(const UiMacroItem *macros, int count);
 void ui_set_conn_state(UiConnState state);
