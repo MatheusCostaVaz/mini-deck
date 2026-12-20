@@ -47,6 +47,8 @@ Name: "desktopicon"; Description: "Criar atalhos na Área de Trabalho (Iniciar, 
 Source: "wifi_bridge.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "audio_controller.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "media_controller.py"; DestDir: "{app}"; Flags: ignoreversion
+Source: "discord_rpc.py"; DestDir: "{app}"; Flags: ignoreversion
+Source: "discord_rpc.example.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "gamestate_integration_minideck.cfg"; DestDir: "{app}"; Flags: ignoreversion
 ; Preserva o config.json personalizado do usuario em reinstalacoes/atualizacoes
 Source: "config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist

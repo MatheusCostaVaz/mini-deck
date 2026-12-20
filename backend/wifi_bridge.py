@@ -43,6 +43,7 @@ import websockets
 from websockets.exceptions import WebSocketException
 
 from audio_controller import AudioAppSession, AudioController
+from discord_rpc import DiscordVoiceRPC
 from media_controller import MediaController, MediaSnapshot
 
 try:
@@ -1071,6 +1072,12 @@ class MiniDeckWiFiBridge:
         self._last_weather_sent: Optional[int] = None
         self._idle = IdleMonitor()
         self._last_pc_idle: bool = False
+        self._discord_rpc = DiscordVoiceRPC(
+            base_dir=BACKEND_DIR,
+            logger=self.log,
+            on_state_change=self._on_discord_voice_change,
+        )
+        self._last_discord_voice: Optional[tuple[bool, bool]] = None
 
         # Configuração dinâmica de Jogos e Atalhos (backend/config.json com hot-reload)
         self._config_path: Path = self._resolve_config_path()
@@ -1414,6 +1421,26 @@ class MiniDeckWiFiBridge:
                 stats["ram_total"],
                 disk_str,
             )
+
+    async def _on_discord_voice_change(self, in_voice: bool, muted: bool) -> None:
+        ws = self._active_ws
+        if ws is None:
+            return
+        await self._sync_discord_voice_to_esp32(ws, force=False)
+
+    async def _sync_discord_voice_to_esp32(self, ws, force: bool = False) -> None:
+        state = (self._discord_rpc.in_voice, self._discord_rpc.muted)
+        if not force and state == self._last_discord_voice:
+            return
+        self._last_discord_voice = state
+        await self._send_json(
+            ws,
+            {
+                "sync": "discord_voice",
+                "in_voice": state[0],
+                "muted": state[1],
+            },
+        )
 
     # ------------------------------------------------------------------
     # Macros / Atalhos de Aplicativos e Servidor CS2 GSI (C4 Timer)
@@ -2048,6 +2075,20 @@ class MiniDeckWiFiBridge:
                 self.log.warning("[ESP32 WiFi -> Windows] Rádio Bluetooth do PC indisponível.")
             return
 
+        if event == "toggle_discord_mute" or cmd == "toggle_discord_mute":
+            new_muted = await self._discord_rpc.toggle_mute()
+            await self._sync_discord_voice_to_esp32(ws, force=True)
+            if new_muted is not None:
+                self.log.info(
+                    "[ESP32 WiFi -> Discord] Microfone Discord -> %s",
+                    "MUTADO" if new_muted else "ATIVO",
+                )
+            else:
+                self.log.warning(
+                    "[ESP32 WiFi -> Discord] Não foi possível alternar o mute (Discord RPC desconectado ou não configurado)."
+                )
+            return
+
         if event == "screen":
             screen = str(msg.get("screen", "")).lower()
             if screen == "media":
@@ -2082,6 +2123,7 @@ class MiniDeckWiFiBridge:
             await self._sync_pc_bluetooth_to_esp32(ws, force=True)
             await self._sync_weather_to_esp32(ws, force=True)
             await self._sync_pc_idle_to_esp32(ws, force=True)
+            await self._sync_discord_voice_to_esp32(ws, force=True)
             return
 
         if event == "set_vol" and target:
@@ -2294,6 +2336,7 @@ class MiniDeckWiFiBridge:
         await self._sync_pc_bluetooth_to_esp32(ws, force=True)
         await self._sync_weather_to_esp32(ws, force=True)
         await self._sync_pc_idle_to_esp32(ws, force=True)
+        await self._sync_discord_voice_to_esp32(ws, force=True)
 
         for target, snap in self._last_channels.items():
             proc_info = snap.process_name or "aguardando app"
@@ -2318,6 +2361,12 @@ class MiniDeckWiFiBridge:
         self.log.info("  Bluetooth PC   -> %s", bt_txt)
         if self._weather.temp is not None:
             self.log.info("  Clima          -> %s: %d°C", self._weather.city, self._weather.temp)
+        dc_txt = (
+            f"EM CALL ({'MUTADO' if self._discord_rpc.muted else 'ATIVO'})"
+            if self._discord_rpc.in_voice
+            else ("conectado (fora de call)" if self._discord_rpc.is_connected else "aguardando RPC/Discord")
+        )
+        self.log.info("  Discord Voice  -> %s", dc_txt)
         self.log.info("Bridge Wi-Fi ativa! Controle 100% sem fio pronto.")
 
         async def rx_task() -> None:
@@ -2400,6 +2449,7 @@ class MiniDeckWiFiBridge:
         last_endpoint: Optional[tuple[str, int]] = None
 
         try:
+            self._discord_rpc.start()
             await self._start_cs2_gsi_server()
             with AudioController() as audio:
                 self.log.info("Saída padrão : %s", audio.get_master_device_name() or "N/A")
@@ -2456,6 +2506,7 @@ class MiniDeckWiFiBridge:
                         break
                     await asyncio.sleep(RECONNECT_DELAY_S)
         finally:
+            await self._discord_rpc.stop()
             await self._stop_cs2_gsi_server()
             self._gpu.close()
             self._cpu_temp.close()

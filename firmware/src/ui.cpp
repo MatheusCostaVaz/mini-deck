@@ -24,6 +24,8 @@ constexpr uint32_t HEX_MUTE_BG      = 0xDC2626;
 constexpr uint32_t HEX_MUTE_BORDER  = 0xF87171;
 constexpr uint32_t HEX_MIC_OK_BG    = 0x059669;
 constexpr uint32_t HEX_MIC_OK_BDR   = 0x34D399;
+constexpr uint32_t HEX_DISCORD_BG   = 0x5865F2;
+constexpr uint32_t HEX_DISCORD_BDR  = 0x818CF8;
 constexpr uint32_t HEX_WARN         = 0xF59E0B;
 constexpr uint32_t HEX_OK           = 0x10B981;
 
@@ -98,9 +100,12 @@ const HubCardDef g_hub_cards[6] = {
 // ============================================================================
 // Telas Principais e Widgets Persistentes
 // ============================================================================
-lv_obj_t *g_screens[NUM_SCREENS]      = {};
-lv_obj_t *g_header_clock[NUM_SCREENS] = {};
+lv_obj_t *g_screens[NUM_SCREENS]        = {};
+lv_obj_t *g_header_clock[NUM_SCREENS]   = {};
+lv_obj_t *g_header_center[NUM_SCREENS]  = {};
+lv_obj_t *g_header_title[NUM_SCREENS]   = {};
 HeaderMicWidgets g_header_mic[NUM_SCREENS];
+HeaderMicWidgets g_header_discord[NUM_SCREENS];
 
 // Badge de conexão no centro do Header da Home
 lv_obj_t *g_home_conn_badge = nullptr;
@@ -277,6 +282,8 @@ UiScreenId g_active_screen         = UI_SCREEN_HOME;
 UiScreenId g_prev_screen_before_ss = UI_SCREEN_HOME;
 UiConnState g_conn_state           = UI_CONN_WAITING;
 bool g_mic_muted                   = false;
+bool g_discord_in_voice            = false;
+bool g_discord_muted               = false;
 bool g_media_playing               = false;
 bool g_pc_bt_enabled               = false;
 bool g_wifi_connected              = false;
@@ -303,6 +310,7 @@ UiWifiScanCallback      g_wifi_scan_cb      = nullptr;
 UiWifiConnectCallback   g_wifi_connect_cb   = nullptr;
 UiPierreActionCallback  g_pierre_action_cb  = nullptr;
 UiPierreSettingCallback g_pierre_setting_cb = nullptr;
+UiDiscordMuteCallback   g_discord_mute_cb   = nullptr;
 
 // ============================================================================
 // Helpers Gerais
@@ -429,6 +437,60 @@ void update_mic_visuals()
             lv_obj_set_style_text_color(m.icon, lv_color_hex(0xFFFFFF), 0);
             lv_label_set_text(m.label, "MIC");
             lv_obj_set_style_text_color(m.label, lv_color_hex(0xFFFFFF), 0);
+        }
+    }
+}
+
+void update_discord_voice_visuals()
+{
+    for (int i = 0; i < NUM_SCREENS; ++i)
+    {
+        HeaderMicWidgets &dc = g_header_discord[i];
+        if (dc.btn && dc.icon && dc.label)
+        {
+            if (g_discord_in_voice)
+            {
+                lv_obj_clear_flag(dc.btn, LV_OBJ_FLAG_HIDDEN);
+                if (g_discord_muted)
+                {
+                    lv_obj_set_style_bg_color(dc.btn, lv_color_hex(HEX_MUTE_BG), 0);
+                    lv_obj_set_style_border_color(dc.btn, lv_color_hex(HEX_MUTE_BORDER), 0);
+                    lv_label_set_text(dc.icon, PH_ICN_MIC_OFF);
+                }
+                else
+                {
+                    lv_obj_set_style_bg_color(dc.btn, lv_color_hex(HEX_DISCORD_BG), 0);
+                    lv_obj_set_style_border_color(dc.btn, lv_color_hex(HEX_DISCORD_BDR), 0);
+                    lv_label_set_text(dc.icon, PH_ICN_DISCORD);
+                }
+                lv_obj_set_style_text_color(dc.icon, lv_color_hex(0xFFFFFF), 0);
+                lv_label_set_text(dc.label, "DC");
+                lv_obj_set_style_text_color(dc.label, lv_color_hex(0xFFFFFF), 0);
+            }
+            else
+            {
+                lv_obj_add_flag(dc.btn, LV_OBJ_FLAG_HIDDEN);
+            }
+        }
+
+        if (g_header_center[i])
+        {
+            const bool is_game_hud = (i == UI_SCREEN_GAME_HUD);
+            const lv_coord_t center_w = g_discord_in_voice
+                ? (is_game_hud ? 100 : 150)
+                : (is_game_hud ? 168 : 218);
+            const lv_coord_t center_x = g_discord_in_voice
+                ? (is_game_hud ? 196 : 146)
+                : (is_game_hud ? 200 : 150);
+
+            lv_obj_set_size(g_header_center[i], center_w, 42);
+            lv_obj_align(g_header_center[i], LV_ALIGN_LEFT_MID, center_x, 0);
+
+            if (g_header_title[i])
+            {
+                const lv_coord_t max_title_w = (center_w > 34) ? (center_w - 30) : center_w;
+                lv_obj_set_style_max_width(g_header_title[i], max_title_w, 0);
+            }
         }
     }
 }
@@ -679,6 +741,20 @@ void mic_btn_event_cb(lv_event_t *e)
     if (g_mute_cb)
     {
         g_mute_cb("mic");
+    }
+}
+
+void discord_mic_btn_event_cb(lv_event_t *e)
+{
+    (void)e;
+    if (g_syncing_from_pc || !g_discord_in_voice) return;
+
+    g_discord_muted = !g_discord_muted;
+    update_discord_voice_visuals();
+
+    if (g_discord_mute_cb)
+    {
+        g_discord_mute_cb();
     }
 }
 
@@ -1565,7 +1641,7 @@ void build_universal_header(
         lv_obj_center(back_ic);
     }
 
-    // 3. Centro Dinâmico (entre HOME/VOLTAR e MIC x=373)
+    // 3. Centro Dinâmico (ajusta automaticamente quando o botão Discord está visível)
     lv_obj_t *center_box = lv_obj_create(header);
     lv_obj_remove_style_all(center_box);
     lv_obj_set_size(center_box, is_game_hud ? 168 : 218, 42);
@@ -1574,7 +1650,8 @@ void build_universal_header(
     lv_obj_set_layout(center_box, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(center_box, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(center_box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(center_box, 8, 0);
+    lv_obj_set_style_pad_column(center_box, 6, 0);
+    g_header_center[screen_id] = center_box;
 
     if (is_home)
     {
@@ -1603,8 +1680,11 @@ void build_universal_header(
 
         lv_obj_t *mod_title = lv_label_create(center_box);
         lv_label_set_text(mod_title, center_title ? center_title : "");
+        lv_label_set_long_mode(mod_title, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_obj_set_style_max_width(mod_title, is_game_hud ? 138 : 188, 0);
         lv_obj_set_style_text_font(mod_title, &inter_bold_16, 0);
         lv_obj_set_style_text_color(mod_title, lv_color_hex(HEX_TEXT_MAIN), 0);
+        g_header_title[screen_id] = mod_title;
 
         if (screen_id == UI_SCREEN_GAME_HUD)
         {
@@ -1612,6 +1692,31 @@ void build_universal_header(
             g_hud_header_title = mod_title;
         }
     }
+
+    // 3b. Botão Dinâmico [ DC ] (Discord Voice Mute) imediatamente à esquerda do [ MIC ]
+    // Fica oculto (LV_OBJ_FLAG_HIDDEN) quando fora de call ou desconectado do PC
+    HeaderMicWidgets &dc = g_header_discord[screen_id];
+    dc.btn = lv_btn_create(header);
+    lv_obj_remove_style_all(dc.btn);
+    lv_obj_set_size(dc.btn, 66, 48);
+    lv_obj_align(dc.btn, LV_ALIGN_RIGHT_MID, -101, 0);
+    lv_obj_set_ext_click_area(dc.btn, 6);
+    lv_obj_set_style_radius(dc.btn, 13, 0);
+    lv_obj_set_style_bg_opa(dc.btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(dc.btn, 2, 0);
+    lv_obj_set_style_bg_opa(dc.btn, LV_OPA_80, LV_STATE_PRESSED);
+    lv_obj_set_layout(dc.btn, LV_LAYOUT_FLEX);
+    lv_obj_set_flex_flow(dc.btn, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(dc.btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(dc.btn, 4, 0);
+    lv_obj_add_flag(dc.btn, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(dc.btn, discord_mic_btn_event_cb, LV_EVENT_CLICKED, nullptr);
+
+    dc.icon = lv_label_create(dc.btn);
+    lv_obj_set_style_text_font(dc.icon, &phosphor_20, 0);
+
+    dc.label = lv_label_create(dc.btn);
+    lv_obj_set_style_text_font(dc.label, &inter_bold_16, 0);
 
     // 4. Extrema Direita (Fixo em TODAS as telas): Botão [ MIC ] em pílula ampla (90 x 48 px)
     HeaderMicWidgets &mic = g_header_mic[screen_id];
@@ -3864,7 +3969,8 @@ void ui_init(
     UiWifiScanCallback on_wifi_scan,
     UiWifiConnectCallback on_wifi_connect,
     UiPierreActionCallback on_pierre_action,
-    UiPierreSettingCallback on_pierre_setting)
+    UiPierreSettingCallback on_pierre_setting,
+    UiDiscordMuteCallback on_discord_mute)
 {
     g_vol_cb = on_volume_change;
     g_mute_cb = on_mute_toggle;
@@ -3877,6 +3983,7 @@ void ui_init(
     g_wifi_connect_cb = on_wifi_connect;
     g_pierre_action_cb = on_pierre_action;
     g_pierre_setting_cb = on_pierre_setting;
+    g_discord_mute_cb = on_discord_mute;
 
     build_screen_home();
     build_screen_audio();
@@ -3893,6 +4000,7 @@ void ui_init(
     build_screen_smarthome();
 
     update_mic_visuals();
+    update_discord_voice_visuals();
     for (SidebarWidgets *msb : g_master_sidebars)
     {
         update_sidebar_visuals(*msb, g_channels[0], PH_ICN_VOL);
@@ -4422,6 +4530,18 @@ void ui_sync_pc_bluetooth(bool enabled)
 {
     g_pc_bt_enabled = enabled;
     update_pc_bt_visuals();
+}
+
+void ui_sync_discord_voice(bool in_voice, bool muted)
+{
+    const bool eff_muted = in_voice ? muted : false;
+    if (g_discord_in_voice == in_voice && g_discord_muted == eff_muted)
+    {
+        return;
+    }
+    g_discord_in_voice = in_voice;
+    g_discord_muted = eff_muted;
+    update_discord_voice_visuals();
 }
 
 void ui_sync_games_config(const UiGameItem *games, int count)

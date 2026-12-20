@@ -1,0 +1,5 @@
+{
+  "client_id": "SEU_CLIENT_ID_DO_DISCORD_DEVELOPER_PORTAL",
+  "client_secret": "SEU_CLIENT_SECRET_DO_DISCORD_DEVELOPER_PORTAL",
+  "redirect_uri": "http://127.0.0.1"
+}

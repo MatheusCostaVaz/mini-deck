@@ -1,15 +1,23 @@
-# 🎛️ Mini Deck IoT — Versão 2.4 Oficial
+# 🎛️ Mini Deck IoT — Versão 2.5 Oficial
 
-![Versão](https://img.shields.io/badge/Vers%C3%A3o-v2.4-2563EB?style=for-the-badge)
+![Versão](https://img.shields.io/badge/Vers%C3%A3o-v2.5-2563EB?style=for-the-badge)
+![Discord RPC](https://img.shields.io/badge/Discord-Local%20RPC%20Mute-5865F2?style=for-the-badge&logo=discord&logoColor=white)
 ![Smart Home](https://img.shields.io/badge/Smart%20Home-Pierre%20%28Tuya%20Cloud%29-F59E0B?style=for-the-badge)
 
-Dispositivo físico autônomo com **display touch IPS de 3.5" (480×320)** baseado em **ESP32-S3** (**Guition JC3248W535C** / compatível com a linha 3.5" ESP32-3248S035), desenvolvido para controle em tempo real de **casa inteligente (autônomo via Wi-Fi), áudio, telemetria contínua de hardware, mídia, atalhos, hub de jogos e configurações do Windows 11** via **Wi-Fi / WebSocket de ultra-baixa latência**.
+Dispositivo físico autônomo com **display touch IPS de 3.5" (480×320)** baseado em **ESP32-S3** (**Guition JC3248W535C** / compatível com a linha 3.5" ESP32-3248S035), desenvolvido para controle em tempo real de **mute exclusivo do Discord (via Local RPC), casa inteligente (autônomo via Wi-Fi), áudio, telemetria contínua de hardware, mídia, atalhos, hub de jogos e configurações do Windows 11** via **Wi-Fi / WebSocket de ultra-baixa latência**.
 
 ---
 
 ## ✨ Novidades & Histórico de Versões
 
-### 🚀 O que há de novo na v2.4 (Módulo Casa Inteligente)
+### 🚀 O que há de novo na v2.5 (Botão Dinâmico de Mute do Discord)
+* **Botão `[ DC ]` no Header Universal (Visibilidade Dinâmica):**
+  - **Aparece só em call:** monitora em tempo real via **Discord Local RPC/IPC** (`\\.\pipe\discord-ipc-0`) quando você entra ou sai de um canal/servidor de voz (`VOICE_CHANNEL_SELECT`). Fora de call ou com o Discord fechado/PC desconectado, o botão desaparece automaticamente (`LV_OBJ_FLAG_HIDDEN`) e o header se reajusta sem buracos nem sobreposição.
+  - **Mute exclusivo do Discord:** alterna o microfone **apenas dentro do Discord** (`SET_VOICE_SETTINGS`), sem afetar o microfone global do Windows nem exigir atalhos de teclado frágeis — funciona perfeitamente mesmo em jogos tela cheia (CS2, PUBG, etc.).
+  - **Sincronização bidirecional instantânea:** escuta `VOICE_SETTINGS_UPDATE` por push; mutar ou desmutar diretamente no app do Discord no PC atualiza a cor/ícone do botão `[ DC ]` no Mini Deck em milissegundos (roxo `#5865F2` ativo ↔ vermelho `#DC2626` mutado).
+  - **Zero dependências externas & hot-reload:** implementado em Python puro (`backend/discord_rpc.py` via Win32 Named Pipes/`ctypes`) com renovação automática do token OAuth2 e carregamento em tempo real de `discord_rpc.json`.
+
+### 🏠 Novidades da v2.4 (Módulo Casa Inteligente)
 * **Controle Operacional do Robô Pierre (KaBuM! Smart 800 Pro / Tuya):**
   - **Telemetria em Tempo Real:** Leitura dinâmica da porcentagem de bateria (`GET /api/v1/vacuum/status`) e estado operacional (Carregando, Limpando, Pausado) com ícones visuais no display.
   - **Ações Rápidas Táteis:** Botões dedicados com feedback tátil para `[ ▶ Iniciar Limpeza Geral ]`, `[ ⏸ Pausar ]` e `[ ⚡ Voltar para a Base ]`.
@@ -25,11 +33,12 @@ Dispositivo físico autônomo com **display touch IPS de 3.5" (480×320)** basea
 | Tela / Módulo | Descrição | Status |
 | :--- | :--- | :--- |
 | **Home Dashboard** | Relógio, atalhos rápidos e status geral | ✅ Operacional |
+| **Header Universal `[ DC ]`** | Mute exclusivo do microfone no Discord (visível apenas em call) | ✅ **Novo na v2.5** |
 | **Mixer de Áudio** | Controle de canais e master do Windows via WebSocket | ✅ Operacional |
 | **Hub de Jogos** | Lançamento rápido e telemetria (CS2, GTA V, etc.) | ✅ Operacional |
 | **C4 CS2 Defuse** | Minigame e integração temática interativa | ✅ Operacional |
 | **Monitor de Hardware** | Uso de CPU, GPU, RAM e temperatura em tempo real | ✅ Operacional |
-| **Casa Inteligente** | Controle operacional do robô aspirador Pierre (Tuya Cloud) | ✅ **Novo na v2.4** |
+| **Casa Inteligente** | Controle operacional do robô aspirador Pierre (Tuya Cloud) | ✅ Operacional (v2.4) |
 | **Configurações** | Ajuste de brilho e conexões de rede | ✅ Operacional |
 
 ---
@@ -137,10 +146,53 @@ Edite `config.json` (pelo atalho **Editar Jogos e Atalhos** no Menu Iniciar ou e
 
 ---
 
-## 🔐 Credenciais Locais (`secrets.h`)
+## 🎧 Manual de Configuração — Mute Exclusivo do Discord (Local RPC)
 
-Nenhuma senha, SSID ou token de API fica exposto no Git (`firmware/include/secrets.h` está no `.gitignore`).
-- Copie [`firmware/include/secrets.h.example`](firmware/include/secrets.h.example) para `firmware/include/secrets.h` para definir opcionalmente a rede Wi-Fi padrão de fábrica e as credenciais da API Smart Home (`PIERRE_API_BASE_URL` e `PIERRE_API_TOKEN`).
+O botão dinâmico **`[ DC ]`** se comunica diretamente com o Discord Desktop pelo pipe local do Windows (`\\.\pipe\discord-ipc-0`). Para liberar o controle de voz na sua própria conta (gratuito e sem necessidade de aprovação pública), basta fazer esta configuração **uma única vez**:
+
+### Passo 1 — Criar o Aplicativo no Discord Developer Portal
+1. Acesse https://discord.com/developers/applications logado na mesma conta do seu Discord Desktop.
+2. Clique em **New Application**, dê um nome (ex.: `Mini Deck IoT`) e confirme.
+
+### Passo 2 — Copiar `Client ID`, Gerar `Client Secret` e Adicionar Redirect
+1. No menu lateral esquerdo, abra a aba **OAuth2** *(não use a "Public Key" de General Information)*.
+2. Na seção **Client information**:
+   - Copie o **Client ID** (*ID do aplicativo*).
+   - Em **Client Secret**, clique em **Reset Secret** (*Redefinir segredo*), confirme e copie o segredo gerado.
+3. Ainda na página **OAuth2**, role até **Redirects**, clique em **Add Redirect**, digite exatamente:
+   ```text
+   http://127.0.0.1
+   ```
+   e clique em **Save Changes**.
+
+### Passo 3 — Criar o Arquivo `discord_rpc.json`
+Crie o arquivo `discord_rpc.json` usando como base [`backend/discord_rpc.example.json`](backend/discord_rpc.example.json):
+- **Se instalou pelo `MiniDeckSetup.exe`:** salve em `%LOCALAPPDATA%\MiniDeck\discord_rpc.json` (atalho rápido: *Menu Iniciar → Mini Deck Bridge → Abrir Pasta de Instalação*).
+- **Se roda direto do repositório:** salve em `backend/discord_rpc.json`.
+
+Conteúdo do arquivo:
+```json
+{
+  "client_id": "SEU_CLIENT_ID_AQUI",
+  "client_secret": "SEU_CLIENT_SECRET_AQUI",
+  "redirect_uri": "http://127.0.0.1"
+}
+```
+
+### Passo 4 — Autorização Única no Discord
+1. Com o aplicativo do **Discord aberto no PC**, aguarde até **5 segundos** (a bridge possui *hot-reload* automático e não precisa ser reiniciada).
+2. O próprio Discord exibirá um pop-up nativo perguntando se deseja autorizar o `Mini Deck IoT`. Clique em **Autorizar**.
+3. Pronto! O token OAuth2 fica salvo localmente em `discord_rpc_token.json` e é renovado automaticamente. Sempre que você entrar em um canal de voz, o botão **`[ DC ]`** aparecerá ao lado do `MIC` em todas as telas do Mini Deck, e desaparecerá assim que você sair da call.
+
+> 🔒 **Segurança:** `discord_rpc.json` e `discord_rpc_token.json` estão listados no `.gitignore` e nunca são enviados ao Git.
+
+---
+
+## 🔐 Credenciais Locais (`secrets.h` e `discord_rpc.json`)
+
+Nenhuma senha, SSID, token da API Smart Home ou segredo OAuth2 do Discord fica exposto no Git (`firmware/include/secrets.h`, `backend/discord_rpc.json` e `backend/discord_rpc_token.json` estão no `.gitignore`).
+- **Firmware ESP32:** copie [`firmware/include/secrets.h.example`](firmware/include/secrets.h.example) para `firmware/include/secrets.h` para definir opcionalmente a rede Wi-Fi padrão de fábrica e as credenciais da API Smart Home (`PIERRE_API_BASE_URL` e `PIERRE_API_TOKEN`).
+- **Discord RPC (Windows):** siga o manual acima usando [`backend/discord_rpc.example.json`](backend/discord_rpc.example.json).
 - Sem Wi-Fi pré-configurado em `secrets.h`, basta cadastrar até 4 redes pelo teclado virtual em **⚙️ Configurações → Wi-Fi**.
 
 ---
@@ -166,4 +218,4 @@ pio run -d firmware --target upload
 - **Hardware:** Guition **JC3248W535C** (ESP32-S3-N16R8, 16 MB Flash, 8 MB OPI PSRAM, display IPS 3.5" 480×320 QSPI AXS15231B + touch capacitivo I²C).
 - **Firmware:** PlatformIO / Arduino-ESP32, `Arduino_GFX`, `LVGL 8.3.11`, `ArduinoJson 7`, `WebSocketsServer`, `HTTPClient`, `WiFiClientSecure`, FreeRTOS Dual-Core, `Preferences` (NVS).
 - **Smart Home Cloud:** Microserviço FastAPI em Docker (Coolify VPS) + Tuya OpenAPI (KaBuM! Smart 800 Pro).
-- **Backend Windows & Distribuição:** Python 3.14 portátil assinado (`pycaw`, `websockets`, `psutil`, `comtypes`, `winrt-Windows.Media.Control`, `winrt-Windows.Devices.Radios`), executores silenciosos `wscript.exe`/`pythonw.exe` e empacotamento via **Inno Setup 6** (`MiniDeckSetup.exe`).
+- **Backend Windows & Distribuição:** Python 3.14 portátil assinado (`pycaw`, `websockets`, `psutil`, `comtypes`, `winrt-Windows.Media.Control`, `winrt-Windows.Devices.Radios`), cliente **Discord Local RPC/IPC** (`ctypes` Named Pipes), executores silenciosos `wscript.exe`/`pythonw.exe` e empacotamento via **Inno Setup 6** (`MiniDeckSetup.exe`).
